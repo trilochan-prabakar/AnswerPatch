@@ -11,6 +11,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict, deque
 from pathlib import Path
+from typing import Literal
 from tempfile import TemporaryDirectory
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
@@ -22,6 +23,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from .engine import AXIOM
 from .parser import read_document_isolated
 from .v2 import AXIOMV2
+from .v4_service import AXIOMV4
+from .nli import NLIValidator
 from .claims import extract_atomic_claims
 from .llm import configured as llm_configured, generate_grounded_answer, GenerationError
 from .validation import validate_claim_against_any
@@ -43,13 +46,14 @@ from .auth import (
 )
 from .database import make_engine, make_session_factory
 from .jobs import enqueue_job, JobStateError
-from .models import (UserSession, Answer, AnswerVersion, Base, Claim, ClaimOccurrence, Document, DocumentVersion, EvidenceChunk, EvidenceSnapshot, MaintenanceEvent, User, Workspace, WorkspaceMembership, BackgroundJob, WorkspaceInvitation, V2Claim, V2ClaimVersion, V2ClaimOccurrence, V2ClaimLineage, V2EvidenceGroup, V2EvidenceGroupMember, V2ClaimValidation)
+from .models import (UserSession, Answer, AnswerVersion, Base, Claim, ClaimOccurrence, Document, DocumentVersion, EvidenceChunk, EvidenceSnapshot, MaintenanceEvent, User, Workspace, WorkspaceMembership, BackgroundJob, WorkspaceInvitation, V2Claim, V2ClaimVersion, V2ClaimOccurrence, V2ClaimLineage, V2EvidenceGroup, V2EvidenceGroupMember, V2ClaimValidation, V4ReconciliationRun, V4ClaimLineage, V4ClaimVersion, V4ClaimOccurrence, V4EvidenceGroup, V4RepairProposal)
 
 DB_PATH = os.getenv("AXIOM_DB", "axiom.db")
 MAX_V3_DOCUMENT_CHUNKS = 2000
 app = FastAPI(title="AXIOM API", version="3.0.0", docs_url=None if os.getenv("AXIOM_V3_ONLY", "false").lower() == "true" else "/docs", redoc_url=None if os.getenv("AXIOM_V3_ONLY", "false").lower() == "true" else "/redoc")
 v3_database_engine = make_engine()
 v3_session_factory = make_session_factory(v3_database_engine)
+v4_validator = NLIValidator()
 bearer_scheme = HTTPBearer(auto_error=False)
 _metrics_registry = CollectorRegistry()
 _http_requests = Counter(
@@ -238,6 +242,42 @@ class AcceptInvitationRequest(StrictRequest):
     email: str = Field(min_length=3, max_length=320)
     invitation_token: str = Field(min_length=20, max_length=256)
     password: str = Field(min_length=12, max_length=1024)
+
+
+class V4ReconciliationRequest(StrictRequest):
+    current_answer_version_id: int = Field(gt=0)
+    previous_answer_version_id: int | None = Field(default=None, gt=0)
+    threshold: float = Field(default=0.48, ge=0.0, le=1.0)
+    ambiguity_margin: float = Field(default=0.04, ge=0.0, le=1.0)
+    retirement_evidence: dict[str, str] | None = None
+
+
+class V4RepairProposalRequest(StrictRequest):
+    run_id: int = Field(gt=0)
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class V4SourceReconciliationRequest(StrictRequest):
+    previous_document_version_id: int = Field(gt=0)
+    current_document_version_id: int = Field(gt=0)
+    similarity_threshold: float = Field(default=0.30, ge=0.0, le=1.0)
+
+
+class V4EvidenceMemberRequest(StrictRequest):
+    evidence_chunk_id: int = Field(gt=0)
+    relationship: Literal["SUPPORTS", "CONTRADICTS", "CONTEXTUALIZES"] = "SUPPORTS"
+
+
+class V4EvidenceGroupRequest(StrictRequest):
+    group_type: Literal["ALTERNATIVE", "JOINT"]
+    members: list[V4EvidenceMemberRequest] = Field(min_length=1)
+
+
+class V4EvidenceValidationRequest(StrictRequest):
+    evidence_chunk_id: int = Field(gt=0)
+    status: Literal["SUPPORTED", "UNSUPPORTED", "INCONCLUSIVE", "STALE", "CONTRADICTED"]
+    method: str = Field(min_length=1, max_length=80)
+    details: dict = Field(default_factory=dict)
 
 
 class V3DocumentCreateRequest(StrictRequest):
@@ -1162,6 +1202,294 @@ def v3_get_answer(workspace_id: int, answer_id: int, user: User = Depends(get_cu
     version = db.get(AnswerVersion, answer.current_version_id)
     occurrences = db.scalars(select(ClaimOccurrence).where(ClaimOccurrence.answer_version_id == version.id).order_by(ClaimOccurrence.ordinal)).all()
     return {"id": answer.id, "question": answer.question, "version": version.version_number, "answer": version.answer_text, "claims": [{"text": occurrence.claim_text, "status": occurrence.status} for occurrence in occurrences]}
+
+
+@app.post("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/reconcile")
+def v3_v4_reconcile(
+    workspace_id: int,
+    answer_id: int,
+    request: V4ReconciliationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "member")
+    answer = db.scalar(select(Answer).where(
+        Answer.id == answer_id, Answer.workspace_id == workspace_id
+    ))
+    if answer is None:
+        raise HTTPException(404, "Answer not found")
+    try:
+        service = AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator)
+        result = service.reconcile_answer_versions(
+            answer_id,
+            request.current_answer_version_id,
+            request.previous_answer_version_id,
+            threshold=request.threshold,
+            ambiguity_margin=request.ambiguity_margin,
+            retirement_evidence=request.retirement_evidence,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    append_v3_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=user.id,
+        event_type="V4_RECONCILIATION_COMPLETED",
+        entity_type="v4_reconciliation_run",
+        entity_id=result["run_id"],
+        payload={
+            "input_hash": result["input_hash"],
+            "idempotent_replay": result["idempotent_replay"],
+            "algorithm": result["result"]["algorithm"],
+        },
+    )
+    db.flush()
+    return result
+
+
+@app.get("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/runs/{run_id}")
+def v3_v4_get_run(
+    workspace_id: int,
+    answer_id: int,
+    run_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "viewer")
+    run = db.scalar(select(V4ReconciliationRun).where(
+        V4ReconciliationRun.id == run_id,
+        V4ReconciliationRun.answer_id == answer_id,
+        V4ReconciliationRun.workspace_id == workspace_id,
+    ))
+    if run is None:
+        raise HTTPException(404, "V4 reconciliation run not found")
+    return {
+        "run_id": run.id,
+        "answer_id": run.answer_id,
+        "previous_answer_version_id": run.previous_answer_version_id,
+        "current_answer_version_id": run.current_answer_version_id,
+        "algorithm_version": run.algorithm_version,
+        "input_hash": run.input_hash,
+        "configuration": run.configuration,
+        "result": run.result,
+        "created_at": run.created_at,
+    }
+
+
+@app.post("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/occurrences/{occurrence_id}/repair-proposals")
+def v3_v4_propose_repair(
+    workspace_id: int,
+    answer_id: int,
+    occurrence_id: int,
+    request: V4RepairProposalRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "editor")
+    occurrence = db.get(V4ClaimOccurrence, occurrence_id)
+    version = db.get(V4ClaimVersion, occurrence.claim_version_id) if occurrence else None
+    lineage = db.get(V4ClaimLineage, version.lineage_id) if version else None
+    run = db.get(V4ReconciliationRun, request.run_id)
+    if (
+        lineage is None or lineage.answer_id != answer_id or lineage.workspace_id != workspace_id
+        or run is None or run.answer_id != answer_id or run.workspace_id != workspace_id
+    ):
+        raise HTTPException(404, "V4 claim occurrence or reconciliation run not found")
+    try:
+        result = AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator).propose_repair_candidates(
+            request.run_id, occurrence_id, limit=request.limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    append_v3_audit_event(
+        db, workspace_id=workspace_id, actor_user_id=user.id,
+        event_type="V4_REPAIR_PROPOSALS_GENERATED",
+        entity_type="v4_claim_occurrence", entity_id=occurrence_id,
+        payload={"run_id": request.run_id, "status": result["status"],
+                 "proposal_ids": [item["proposal_id"] for item in result.get("candidates", [])]},
+    )
+    db.flush()
+    return result
+
+
+@app.post("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/repair-proposals/{proposal_id}/commit")
+def v3_v4_commit_repair(
+    workspace_id: int,
+    answer_id: int,
+    proposal_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "editor")
+    proposal = db.get(V4RepairProposal, proposal_id)
+    run = db.get(V4ReconciliationRun, proposal.run_id) if proposal else None
+    occurrence = db.get(V4ClaimOccurrence, proposal.claim_occurrence_id) if proposal else None
+    version = db.get(V4ClaimVersion, occurrence.claim_version_id) if occurrence else None
+    lineage = db.get(V4ClaimLineage, version.lineage_id) if version else None
+    if (
+        lineage is None or lineage.answer_id != answer_id or lineage.workspace_id != workspace_id
+        or run is None or run.answer_id != answer_id or run.workspace_id != workspace_id
+    ):
+        raise HTTPException(404, "V4 repair proposal not found")
+    try:
+        result = AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator).commit_repair(proposal_id)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    if not result.get("idempotent_replay"):
+        append_v3_audit_event(
+            db, workspace_id=workspace_id, actor_user_id=user.id,
+            event_type="V4_REPAIR_COMMITTED", entity_type="v4_repair_commit",
+            entity_id=result["commit_id"],
+            payload={
+                "proposal_id": proposal_id,
+                "new_answer_version_id": result["new_answer_version_id"],
+                "reconciliation_run_id": result["reconciliation_run_id"],
+            },
+        )
+        db.flush()
+    return result
+
+
+@app.post("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/runs/{run_id}/reconcile-evidence")
+def v3_v4_reconcile_evidence(
+    workspace_id: int,
+    answer_id: int,
+    run_id: int,
+    request: V4SourceReconciliationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "editor")
+    run = db.scalar(select(V4ReconciliationRun).where(
+        V4ReconciliationRun.id == run_id,
+        V4ReconciliationRun.answer_id == answer_id,
+        V4ReconciliationRun.workspace_id == workspace_id,
+    ))
+    if run is None:
+        raise HTTPException(404, "V4 reconciliation run not found")
+    previous_version = db.get(DocumentVersion, request.previous_document_version_id)
+    current_version = db.get(DocumentVersion, request.current_document_version_id)
+    previous_document = db.get(Document, previous_version.document_id) if previous_version else None
+    current_document = db.get(Document, current_version.document_id) if current_version else None
+    if (
+        previous_document is None or current_document is None
+        or previous_document.workspace_id != workspace_id
+        or current_document.workspace_id != workspace_id
+    ):
+        raise HTTPException(404, "Source document version not found")
+    try:
+        result = AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator).reconcile_source_evidence(
+            run_id,
+            request.previous_document_version_id,
+            request.current_document_version_id,
+            similarity_threshold=request.similarity_threshold,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    append_v3_audit_event(
+        db, workspace_id=workspace_id, actor_user_id=user.id,
+        event_type="V4_SOURCE_EVIDENCE_RECONCILED",
+        entity_type="v4_reconciliation_run", entity_id=run_id,
+        payload={
+            "previous_document_version_id": request.previous_document_version_id,
+            "current_document_version_id": request.current_document_version_id,
+            "transition_count": len(result["transitions"]),
+            "idempotent_replay": result["idempotent_replay"],
+        },
+    )
+    db.flush()
+    return result
+
+
+@app.post("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/occurrences/{occurrence_id}/evidence-groups")
+def v3_v4_add_evidence_group(
+    workspace_id: int,
+    answer_id: int,
+    occurrence_id: int,
+    request: V4EvidenceGroupRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "editor")
+    occurrence = db.get(V4ClaimOccurrence, occurrence_id)
+    version = db.get(V4ClaimVersion, occurrence.claim_version_id) if occurrence else None
+    lineage = db.get(V4ClaimLineage, version.lineage_id) if version else None
+    if lineage is None or lineage.answer_id != answer_id or lineage.workspace_id != workspace_id:
+        raise HTTPException(404, "V4 claim occurrence not found")
+    try:
+        group_id = AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator).add_evidence_group(
+            occurrence_id,
+            request.group_type,
+            [item.model_dump() for item in request.members],
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    append_v3_audit_event(
+        db, workspace_id=workspace_id, actor_user_id=user.id,
+        event_type="V4_EVIDENCE_GROUP_CREATED", entity_type="v4_evidence_group",
+        entity_id=group_id, payload={"answer_id": answer_id, "occurrence_id": occurrence_id,
+                                     "group_type": request.group_type},
+    )
+    db.flush()
+    return {"group_id": group_id, "group_type": request.group_type}
+
+
+@app.post("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/evidence-groups/{group_id}/validations")
+def v3_v4_record_evidence_validation(
+    workspace_id: int,
+    answer_id: int,
+    group_id: int,
+    request: V4EvidenceValidationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "member")
+    group = db.get(V4EvidenceGroup, group_id)
+    occurrence = db.get(V4ClaimOccurrence, group.claim_occurrence_id) if group else None
+    version = db.get(V4ClaimVersion, occurrence.claim_version_id) if occurrence else None
+    lineage = db.get(V4ClaimLineage, version.lineage_id) if version else None
+    if lineage is None or lineage.answer_id != answer_id or lineage.workspace_id != workspace_id:
+        raise HTTPException(404, "V4 evidence group not found")
+    try:
+        validation_id = AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator).record_evidence_validation(
+            group_id, request.evidence_chunk_id, request.status, request.method, request.details,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    append_v3_audit_event(
+        db, workspace_id=workspace_id, actor_user_id=user.id,
+        event_type="V4_EVIDENCE_VALIDATED", entity_type="v4_evidence_validation",
+        entity_id=validation_id, payload={"answer_id": answer_id, "group_id": group_id,
+                                           "evidence_chunk_id": request.evidence_chunk_id,
+                                           "status": request.status, "method": request.method},
+    )
+    db.flush()
+    return {"validation_id": validation_id, "status": request.status}
+
+
+@app.get("/v3/workspaces/{workspace_id}/answers/{answer_id}/v4/evidence-groups/{group_id}/support")
+def v3_v4_evaluate_evidence_group(
+    workspace_id: int,
+    answer_id: int,
+    group_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_v3_session),
+):
+    _require_workspace(db, user, workspace_id, "viewer")
+    group = db.get(V4EvidenceGroup, group_id)
+    occurrence = db.get(V4ClaimOccurrence, group.claim_occurrence_id) if group else None
+    version = db.get(V4ClaimVersion, occurrence.claim_version_id) if occurrence else None
+    lineage = db.get(V4ClaimLineage, version.lineage_id) if version else None
+    if lineage is None or lineage.answer_id != answer_id or lineage.workspace_id != workspace_id:
+        raise HTTPException(404, "V4 evidence group not found")
+    try:
+        return AXIOMV4(make_session_factory(db.get_bind()), validator=v4_validator).evaluate_evidence_group(group_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @app.get("/v3/workspaces/{workspace_id}/answers/{answer_id}/versions")

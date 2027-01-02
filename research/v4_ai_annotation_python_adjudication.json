@@ -1,0 +1,193 @@
+{
+  "report_version": "1.0",
+  "dataset": "AXIOM V4 Python 3.12/3.13 source-derived development seed",
+  "status": "provisional_ai_review_consensus",
+  "episodes": 11,
+  "annotation_method": "same-assistant-model; retrospective non-blind review; prompt protocol v1; 2027-01-02; source rows and existing labels were already visible; not independent or blinded",
+  "passes": [
+    "ai-review-pass-A",
+    "ai-review-pass-B"
+  ],
+  "adjudicator": "ai-review-adjudicator",
+  "adjudication_method": "separately prompted same-model synthesis of the two retrospective passes; source rows and provisional labels were already visible",
+  "relation_counts": {
+    "FACTUAL_MODIFICATION": 6,
+    "SUPERSESSION": 5
+  },
+  "episodes_detail": [
+    {
+      "episode_id": "python312-distutils-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign FACTUAL_MODIFICATION. The package moves from deprecated but present in the standard library to absent from the standard library; Setuptools' third-party distribution is a distinct continuation, not a replacement of the stdlib package. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python312-asynchat-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign SUPERSESSION. The prior deprecated module is removed and the release notes direct users to asyncio as the replacement path. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python312-asyncore-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign SUPERSESSION. The prior deprecated module is removed and the release notes direct users to asyncio as the recommended alternative. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python312-imp-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign SUPERSESSION. The legacy imp module is removed and the release notes provide importlib APIs as corresponding replacements for its operations. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python312-configparser-readfp-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign SUPERSESSION. The deprecated readfp method is removed and read_file() is explicitly identified as its replacement. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python312-safeconfigparser-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign SUPERSESSION. The deprecated SafeConfigParser alias is removed and ConfigParser is identified as the replacement name. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python313-aifc-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign FACTUAL_MODIFICATION. The earlier planned-removal status becomes an implemented removal in Python 3.13; no replacement API is asserted in the supplied episode. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python313-lib2to3-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign FACTUAL_MODIFICATION. The earlier deprecation status becomes actual removal of the tool and module; no successor is specified in the supplied episode. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python313-tkinter-tix-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign FACTUAL_MODIFICATION. The module's status changes from deprecated to removed; the episode supplies no explicit replacement. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python313-locale-resetlocale-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign FACTUAL_MODIFICATION. The previously provided function is removed; no replacement or successor is stated in the supplied episode. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    },
+    {
+      "episode_id": "python313-typing-namespaces-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "Pass A and Pass B both assign FACTUAL_MODIFICATION. The previously exposed namespaces are removed; no replacement or successor is stated in the supplied episode. This is same-model retrospective consistency review; the existing researcher/AI provisional label is retained and is not independent ground truth."
+    }
+  ],
+  "limitations": [
+    "This is a retrospective, non-blind same-model consistency review, not independent annotation.",
+    "The assistant had access to the source-derived episode rows and their existing provisional labels before producing these passes.",
+    "The two passes share one model and conversation context; they are not statistically independent samples or separate model families.",
+    "The adjudicated labels remain AI-assisted provisional and are not human gold or independent ground truth.",
+    "All 11 episodes are development-only and originate from two Python release-note source groups; they do not constitute source-disjoint test evidence.",
+    "Official documentation license/reuse review remains pending as recorded in the dataset rows."
+  ],
+  "conclusion": "All 11 Python episodes received two recorded same-model review passes and a separate AI synthesis record. Agreement is an internal consistency check only; semantic correctness and generalization remain unestablished."
+}

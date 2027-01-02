@@ -1,4 +1,9 @@
 name: tests
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
   pull_request:
@@ -46,6 +51,101 @@ jobs:
         run: axiom --db /tmp/axiom-ci.db evaluate --output /tmp/axiom-evaluation.json
       - name: Run V2 selective-maintenance benchmark
         run: axiom --db /tmp/axiom-v2-ci.db v2-evaluate --output /tmp/axiom-v2-evaluation.json
+      - name: Generate deterministic V4 development benchmark
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-generate --output /tmp/axiom-v4-benchmark.jsonl
+      - name: Evaluate V4 development benchmark
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input /tmp/axiom-v4-benchmark.jsonl --output /tmp/axiom-v4-evaluation.json
+      - name: Validate V4 researcher-authored pilot dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_researcher_pilot.jsonl --manifest-output /tmp/axiom-v4-researcher-manifest.json
+      - name: Evaluate V4 researcher-authored pilot dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_researcher_pilot.jsonl --output /tmp/axiom-v4-researcher-evaluation.json
+      - name: Validate V4 NIST source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_public_source_seed.jsonl --manifest-output /tmp/axiom-v4-nist-manifest.json
+      - name: Evaluate V4 NIST source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_public_source_seed.jsonl --output /tmp/axiom-v4-nist-evaluation.json
+      - name: Validate V4 Kubernetes source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_kubernetes_source_seed.jsonl --manifest-output /tmp/axiom-v4-kubernetes-manifest.json
+      - name: Evaluate V4 Kubernetes source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_kubernetes_source_seed.jsonl --output /tmp/axiom-v4-kubernetes-evaluation.json
+      - name: Validate V4 Python source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_python_source_seed.jsonl --manifest-output /tmp/axiom-v4-python-manifest.json
+      - name: Validate V4 AI annotation and adjudication evidence
+        run: python scripts/validate_v4_ai_annotation_records.py
+      - name: Evaluate V4 Python source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_python_source_seed.jsonl --output /tmp/axiom-v4-python-evaluation.json
+      - name: Validate V4 Terraform provider source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_terraform_provider_seed.jsonl --manifest-output /tmp/axiom-v4-terraform-manifest.json
+      - name: Evaluate V4 Terraform provider source-derived development dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_terraform_provider_seed.jsonl --output /tmp/axiom-v4-terraform-evaluation.json
+      - name: Assemble combined V4 natural-language development corpus
+        run: cat data/v4_researcher_pilot.jsonl data/v4_public_source_seed.jsonl data/v4_kubernetes_source_seed.jsonl data/v4_python_source_seed.jsonl data/v4_terraform_provider_seed.jsonl > /tmp/axiom-v4-natural-language-development.jsonl
+      - name: Validate combined V4 natural-language development corpus
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input /tmp/axiom-v4-natural-language-development.jsonl --manifest-output /tmp/axiom-v4-natural-language-manifest.json
+      - name: Evaluate combined V4 natural-language development corpus
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input /tmp/axiom-v4-natural-language-development.jsonl --output /tmp/axiom-v4-natural-language-evaluation.json
+      - name: Validate V4 OpenSSL source-disjoint test dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_openssl_source_disjoint_test.jsonl --manifest-output /tmp/axiom-v4-openssl-test-manifest.json
+      - name: Evaluate V4 OpenSSL source-disjoint test dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_openssl_source_disjoint_test.jsonl --output /tmp/axiom-v4-openssl-test-evaluation.json
+      - name: Validate V4 IETF HTTP caching source-disjoint test dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_ietf_http_caching_source_disjoint_test.jsonl --manifest-output /tmp/axiom-v4-ietf-test-manifest.json
+      - name: Evaluate V4 IETF HTTP caching source-disjoint test dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_ietf_http_caching_source_disjoint_test.jsonl --output /tmp/axiom-v4-ietf-test-evaluation.json
+      - name: Validate V4 PostgreSQL source-disjoint test dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input data/v4_postgresql_source_disjoint_test.jsonl --manifest-output /tmp/axiom-v4-postgresql-test-manifest.json
+      - name: Evaluate V4 PostgreSQL source-disjoint test dataset
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input data/v4_postgresql_source_disjoint_test.jsonl --output /tmp/axiom-v4-postgresql-test-evaluation.json
+      - name: Assemble combined V4 source-disjoint test corpus
+        run: cat data/v4_openssl_source_disjoint_test.jsonl data/v4_ietf_http_caching_source_disjoint_test.jsonl data/v4_postgresql_source_disjoint_test.jsonl > /tmp/axiom-v4-source-disjoint-test.jsonl
+      - name: Validate combined V4 source-disjoint test corpus
+        run: axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input /tmp/axiom-v4-source-disjoint-test.jsonl --manifest-output /tmp/axiom-v4-source-disjoint-test-manifest.json
+      - name: Evaluate combined V4 source-disjoint test corpus
+        run: axiom --db /tmp/axiom-v4-ci.db v4-benchmark-evaluate --input /tmp/axiom-v4-source-disjoint-test.jsonl --output /tmp/axiom-v4-source-disjoint-test-evaluation.json
+      - name: Validate combined V4 development and test corpus
+        run: cat /tmp/axiom-v4-natural-language-development.jsonl /tmp/axiom-v4-source-disjoint-test.jsonl > /tmp/axiom-v4-full-development-plus-test.jsonl && axiom --db /tmp/axiom-v4-ci.db v4-dataset-validate --input /tmp/axiom-v4-full-development-plus-test.jsonl --manifest-output /tmp/axiom-v4-full-development-plus-test-manifest.json
+      - name: Publish V4 benchmark and development-corpus evaluation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: axiom-v4-development-evaluations
+          path: |
+            /tmp/axiom-v4-benchmark.jsonl
+            /tmp/axiom-v4-evaluation.json
+            /tmp/axiom-v4-researcher-manifest.json
+            /tmp/axiom-v4-researcher-evaluation.json
+            /tmp/axiom-v4-nist-manifest.json
+            /tmp/axiom-v4-nist-evaluation.json
+            /tmp/axiom-v4-kubernetes-manifest.json
+            /tmp/axiom-v4-kubernetes-evaluation.json
+            /tmp/axiom-v4-python-manifest.json
+            /tmp/axiom-v4-python-evaluation.json
+            /tmp/axiom-v4-terraform-manifest.json
+            /tmp/axiom-v4-terraform-evaluation.json
+            /tmp/axiom-v4-natural-language-manifest.json
+            /tmp/axiom-v4-natural-language-evaluation.json
+            /tmp/axiom-v4-openssl-test-manifest.json
+            /tmp/axiom-v4-openssl-test-evaluation.json
+            /tmp/axiom-v4-ietf-test-manifest.json
+            /tmp/axiom-v4-ietf-test-evaluation.json
+            /tmp/axiom-v4-postgresql-test-manifest.json
+            /tmp/axiom-v4-postgresql-test-evaluation.json
+            /tmp/axiom-v4-source-disjoint-test-manifest.json
+            /tmp/axiom-v4-source-disjoint-test-evaluation.json
+            /tmp/axiom-v4-full-development-plus-test-manifest.json
+          if-no-files-found: error
+      - name: Run optional provider-backed V4 answer-maintenance experiment
+        if: ${{ vars.AXIOM_LLM_BASE_URL != '' && vars.AXIOM_LLM_MODEL != '' }}
+        env:
+          AXIOM_LLM_BASE_URL: ${{ vars.AXIOM_LLM_BASE_URL }}
+          AXIOM_LLM_MODEL: ${{ vars.AXIOM_LLM_MODEL }}
+          AXIOM_LLM_API_KEY: ${{ secrets.AXIOM_LLM_API_KEY }}
+        run: python scripts/run_v4_answer_maintenance_experiment.py --output /tmp/axiom-v4-answer-maintenance.json
+      - name: Publish optional provider-backed V4 answer-maintenance result
+        if: ${{ vars.AXIOM_LLM_BASE_URL != '' && vars.AXIOM_LLM_MODEL != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: axiom-v4-answer-maintenance
+          path: /tmp/axiom-v4-answer-maintenance.json
+          if-no-files-found: error
       - name: Run V3 retrieval performance smoke benchmark
         run: python scripts/benchmark_v3.py --chunks 1000 --iterations 100 --output /tmp/axiom-v3-performance.json
       - name: Publish V3 performance smoke results

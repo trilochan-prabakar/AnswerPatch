@@ -2,12 +2,17 @@
 from __future__ import annotations
 import argparse
 import json
+from pathlib import Path
 from .engine import AXIOM
 from .ingestion import read_document
 from .evaluation import write_report
 from .v2 import AXIOMV2
 from .v2_evaluation import write_v2_report
 from .nli import fit_calibration_file
+from .v4 import reconcile_claims
+from .v4_benchmark import evaluate_file, write_synthetic_benchmark
+from .v4_dataset import build_manifest, load_jsonl
+from .v4_annotation import build_annotation_packet, validate_annotation_submission, compare_annotation_submissions
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="axiom", description="Maintain source-grounded answers across source revisions")
@@ -35,6 +40,13 @@ def main() -> None:
     sub.add_parser("v2-audit-verify")
     p = sub.add_parser("v2-evaluate"); p.add_argument("--output", default="axiom-v2-evaluation.json")
     p = sub.add_parser("v2-fit-calibration"); p.add_argument("--input", required=True); p.add_argument("--output", default="axiom-nli-calibration.json")
+    p = sub.add_parser("v4-reconcile"); p.add_argument("--input", required=True, help="JSON object with previous and current claim arrays"); p.add_argument("--threshold", type=float, default=0.48); p.add_argument("--ambiguity-margin", type=float, default=0.04)
+    p = sub.add_parser("v4-benchmark-generate"); p.add_argument("--output", default="benchmarks/v4/synthetic_v1.jsonl")
+    p = sub.add_parser("v4-benchmark-evaluate"); p.add_argument("--input", required=True); p.add_argument("--output", default="axiom-v4-evaluation.json"); p.add_argument("--threshold", type=float, default=0.48); p.add_argument("--llm-judge", action="store_true", help="explicitly enable the configured LLM-as-judge baseline")
+    p = sub.add_parser("v4-dataset-validate"); p.add_argument("--input", required=True, help="JSONL dataset to validate"); p.add_argument("--manifest-output", help="optional path for the machine-readable manifest")
+    p = sub.add_parser("v4-annotation-export"); p.add_argument("--input", required=True); p.add_argument("--annotator-id", required=True); p.add_argument("--output", required=True)
+    p = sub.add_parser("v4-annotation-validate"); p.add_argument("--packet", required=True); p.add_argument("--submission", required=True); p.add_argument("--annotation-status", choices=["researcher_labelled", "independently_annotated", "adjudicated", "ai_assisted_provisional"], default="independently_annotated"); p.add_argument("--annotation-method")
+    p = sub.add_parser("v4-annotation-agreement"); p.add_argument("--first", required=True); p.add_argument("--second", required=True)
     args = parser.parse_args()
     app = AXIOM(args.db)
     v2 = AXIOMV2(args.db)
@@ -59,6 +71,42 @@ def main() -> None:
     elif args.command == "v2-audit-verify": result = v2.verify_audit()
     elif args.command == "v2-evaluate": result = write_v2_report(args.output)
     elif args.command == "v2-fit-calibration": result = fit_calibration_file(args.input, args.output)
+    elif args.command == "v4-reconcile":
+        payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or not isinstance(payload.get("previous"), list) or not isinstance(payload.get("current"), list):
+            raise ValueError("V4 input must be a JSON object with previous and current arrays")
+        result = reconcile_claims(
+            payload["previous"], payload["current"],
+            threshold=args.threshold, ambiguity_margin=args.ambiguity_margin,
+            retirement_evidence=payload.get("retirement_evidence"),
+        )
+    elif args.command == "v4-benchmark-generate":
+        result = write_synthetic_benchmark(args.output)
+    elif args.command == "v4-benchmark-evaluate":
+        result = evaluate_file(args.input, threshold=args.threshold, include_llm_judge=args.llm_judge)
+        Path(args.output).write_text(json.dumps(result, indent=2), encoding="utf-8")
+        result["output"] = args.output
+    elif args.command == "v4-dataset-validate":
+        result = build_manifest(args.input)
+        if args.manifest_output:
+            Path(args.manifest_output).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            result["manifest_output"] = args.manifest_output
+    elif args.command == "v4-annotation-export":
+        packet = build_annotation_packet(load_jsonl(args.input), annotator_id=args.annotator_id)
+        Path(args.output).write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        result = {"output": args.output, "annotator_id": args.annotator_id, "episodes": len(packet), "gold_labels_included": False}
+    elif args.command == "v4-annotation-validate":
+        packet = json.loads(Path(args.packet).read_text(encoding="utf-8"))
+        submission = json.loads(Path(args.submission).read_text(encoding="utf-8"))
+        result = validate_annotation_submission(
+            packet, submission,
+            annotation_status=args.annotation_status,
+            annotation_method=args.annotation_method,
+        )
+    elif args.command == "v4-annotation-agreement":
+        first = json.loads(Path(args.first).read_text(encoding="utf-8"))
+        second = json.loads(Path(args.second).read_text(encoding="utf-8"))
+        result = compare_annotation_submissions(first, second)
     else: result = app.events(args.answer_id)
     print(json.dumps(result, indent=2))
 

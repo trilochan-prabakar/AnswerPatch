@@ -1,0 +1,150 @@
+{
+  "report_version": "1.0",
+  "dataset": "AXIOM V4 Terraform Kubernetes provider v4.0.0-beta1 source-derived development seed",
+  "status": "provisional_ai_review_consensus",
+  "episodes": 8,
+  "annotation_method": "same-assistant-model; retrospective non-blind source-derived review; guideline v1; 2027-01-02; source release notes and prior claim context visible; revised after atomic claim normalization and diagnostic evaluation",
+  "passes": [
+    "ai-review-pass-A",
+    "ai-review-pass-B"
+  ],
+  "adjudicator": "ai-review-adjudicator",
+  "adjudication_method": "separately prompted same-model synthesis after atomic claim normalization; source rows and provisional labels were already visible",
+  "relation_counts": {
+    "REFINEMENT": 1,
+    "FACTUAL_MODIFICATION": 2,
+    "SUPERSESSION": 2,
+    "POLARITY_OR_MODALITY_CHANGE": 3
+  },
+  "episodes_detail": [
+    {
+      "episode_id": "tfk8s-v4-state-schema-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "REFINEMENT",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "REFINEMENT",
+      "pass_b_relation": "REFINEMENT",
+      "pass_agreement": true,
+      "rationale": "The v4 release notes state that rollback after the newer state schema is written requires a state backup in addition to the provider-version pin; the current claim refines the earlier rollback requirement. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-hpa-defaults-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "The release notes state that new autoscalers use a 300-second scale-down window instead of 0 seconds when stabilization_window_seconds is omitted. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-hpa-beta-api-removal-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "The v4 release notes mark the v2beta2 resource removed and identify the v2 resource as its replacement. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-null-label-values-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "FACTUAL_MODIFICATION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "FACTUAL_MODIFICATION",
+      "pass_b_relation": "FACTUAL_MODIFICATION",
+      "pass_agreement": true,
+      "rationale": "The release notes explicitly contrast previously accepted-and-dropped null entries with current rejection. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-priorityclass-range-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "POLARITY_OR_MODALITY_CHANGE",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "POLARITY_OR_MODALITY_CHANGE",
+      "pass_b_relation": "POLARITY_OR_MODALITY_CHANGE",
+      "pass_agreement": true,
+      "rationale": "The v3.6 release notes state that out-of-range values are now rejected instead of silently wrapping. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-role-name-generate-name-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "POLARITY_OR_MODALITY_CHANGE",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "POLARITY_OR_MODALITY_CHANGE",
+      "pass_b_relation": "POLARITY_OR_MODALITY_CHANGE",
+      "pass_agreement": true,
+      "rationale": "The release notes state that the previously allowed combination is rejected during planning. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-ingressclass-parameters-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "POLARITY_OR_MODALITY_CHANGE",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "POLARITY_OR_MODALITY_CHANGE",
+      "pass_b_relation": "POLARITY_OR_MODALITY_CHANGE",
+      "pass_agreement": true,
+      "rationale": "The v4 release notes explicitly state that the previously accepted historical state is rejected. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    },
+    {
+      "episode_id": "tfk8s-v4-hcl-block-object-syntax-001",
+      "source_indices": [
+        0
+      ],
+      "target_indices": [
+        0
+      ],
+      "relation": "SUPERSESSION",
+      "adjudication_status": "provisional_ai_review_consensus",
+      "pass_a_relation": "SUPERSESSION",
+      "pass_b_relation": "SUPERSESSION",
+      "pass_agreement": true,
+      "rationale": "The release notes describe the old nested-block syntax being replaced by object arguments for these fields. Both same-model retrospective review passes agree; this is internal consistency evidence, not independent ground truth."
+    }
+  ],
+  "limitations": [
+    "This is a retrospective, non-blind same-model consistency review, not independent annotation.",
+    "The assistant had access to the source-derived episode rows and provisional labels before producing these passes.",
+    "The two passes share one model and conversation context; they are not statistically independent samples or separate model families.",
+    "The adjudicated labels remain AI-assisted provisional and are not human gold or independent ground truth.",
+    "All eight episodes are development-only and originate from one Terraform Kubernetes provider release-note source group.",
+    "Public release notes are used as evidence; license and reuse review remains pending."
+  ],
+  "conclusion": "All eight Terraform provider episodes have two recorded same-model review passes and a separate AI synthesis record. Agreement is an internal consistency check only; semantic correctness and generalization remain unestablished."
+}

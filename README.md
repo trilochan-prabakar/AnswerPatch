@@ -68,9 +68,81 @@ axiom --db axiom.db v2-fit-calibration --input calibration-data.json --output nl
 - GET /v2/audit/verify
 - GET /v2/audit/events
 
-## V3 development status
+## V3 platform
 
-V3 development is active on the `v3-development` branch. The branch adds a SQLAlchemy/Alembic persistence foundation, PostgreSQL CI coverage, authenticated workspaces, a separate authenticated multi-workspace Streamlit UI, document versioning, extractive answers and durable revalidation jobs. The V3 UI supports first-time bootstrap, sign-in, invitation acceptance, workspace switching/creation, queued document ingestion with job-status refresh, Q&A, answer history, evidence inspection, revalidation jobs, evidence-checked repair and audit verification. It talks only to the authenticated V3 API and does not replace or modify the V1/V2 local UI. V3 is not yet a released production-ready replacement for V1/V2. The current V3-only deployment boundary and known gaps are documented in [V3 deployment](docs/V3_DEPLOYMENT.md), with the release gates in [V3 acceptance](docs/V3_ACCEPTANCE.md), [V3 release notes](docs/V3_RELEASE_NOTES.md) and [V3 evaluation](docs/V3_EVALUATION.md).
+V3 adds the authenticated multi-workspace platform, PostgreSQL persistence, durable ingestion and revalidation jobs, source-version history, evidence inspection, workspace roles, audit events, and a separate authenticated Streamlit interface. V3 is integrated on the V4 development branch while the stable V2.0.0 release remains available on `main`. Deployment boundaries and known operational limitations are documented in [V3 deployment](docs/V3_DEPLOYMENT.md), [V3 acceptance](docs/V3_ACCEPTANCE.md), [V3 release notes](docs/V3_RELEASE_NOTES.md), and [V3 evaluation](docs/V3_EVALUATION.md).
+
+## V4 research prototype
+
+**Research title:** *Qualifier-Sensitive Claim-Lineage Reconciliation for Persistent RAG Answers under Source Evolution.*
+
+V4 is an additive research layer on the existing AXIOM platform. Its current implementation includes:
+
+- Typed heuristic proposition representations with numeric, temporal, geographic, scope and conditional qualifier cues.
+- Separate persistent claim-lineage, proposition-version and answer-occurrence records.
+- Deterministic candidate scoring, global one-to-one assignment, transition classification and explicit inconclusive outcomes.
+- Conservative withdrawal semantics: a missing current claim is INCONCLUSIVE unless explicit per-claim retirement evidence is supplied; unresolved clause-scoped polarity or modality changes also abstain.
+- Heuristic split/merge transitions with multi-endpoint persistence.
+- Append-only reconciliation, source-evidence transition and repair ledgers.
+- Version-specific evidence correspondence and stale-support marking.
+- Explicit ALTERNATIVE (OR) and JOINT (AND) evidence-support groups.
+- Optional NLI-gated repair proposals and editor-triggered repair commits, with current-source checks and audit records.
+
+### V4 commands
+
+Reconcile two claim arrays from a JSON input. For an explicit withdrawal, include a per-previous-claim evidence map; omission alone is not enough:
+
+```json
+{
+  "previous": ["The dashboard exposes CSV export."],
+  "current": [],
+  "retirement_evidence": {
+    "0": "The current product specification explicitly removes CSV export."
+  }
+}
+```
+
+```bash
+axiom --db axiom.db v4-reconcile --input claim-versions.json
+```
+
+Generate and evaluate the deterministic controlled development fixture:
+
+```bash
+axiom --db axiom.db v4-benchmark-generate --output /tmp/axiom-v4-benchmark.jsonl
+axiom --db axiom.db v4-benchmark-evaluate --input /tmp/axiom-v4-benchmark.jsonl --output /tmp/axiom-v4-evaluation.json
+```
+
+Optional baseline adapters can be enabled with `python -m pip install -e ".[nli,embeddings]"`, `AXIOM_NLI_MODEL` and `AXIOM_EMBEDDING_MODEL`. Model identifiers, calibration state and runtime versions must be recorded when reporting those results. The default CI run does not download models implicitly.
+
+Validate the natural-language pilot dataset and write a content-addressed manifest:
+
+```bash
+axiom --db axiom.db v4-dataset-validate --input data/v4_researcher_pilot.jsonl --manifest-output /tmp/axiom-v4-pilot-manifest.json
+```
+
+The 20-episode pilot is researcher-authored and researcher-labelled, and is for schema/regression development only. Three additional development-only source seeds provide traceable public-source examples: four episodes from NIST's CSF 1.1-to-2.0 transition FAQ (`data/v4_public_source_seed.jsonl`), six episodes from the Kubernetes Deprecated API Migration Guide (`data/v4_kubernetes_source_seed.jsonl`), and eight episodes from the HashiCorp Kubernetes Terraform provider v4.0.0-beta1 release notes (`data/v4_terraform_provider_seed.jsonl`). The NIST and Kubernetes source-derived labels are researcher-labelled; the 11 Python and eight Terraform source-derived labels are AI-assisted provisional. All are development-only, not held-out evaluation data. See the [V4 benchmark protocol](docs/AXIOM_V4_BENCHMARK_PROTOCOL.md), [annotation operations](docs/AXIOM_V4_ANNOTATION_OPERATIONS.md) and [related-work audit](docs/AXIOM_V4_RELATED_WORK_AUDIT.md) and [implementation status](docs/AXIOM_V4_IMPLEMENTATION_STATUS.md).
+
+### V4 API
+
+The authenticated V3 API exposes V4 reconciliation and evidence operations under:
+
+- `POST /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/reconcile`
+- `GET /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/runs/{run_id}`
+- `POST /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/runs/{run_id}/reconcile-evidence`
+- `POST /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/occurrences/{occurrence_id}/evidence-groups`
+- `POST /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/evidence-groups/{group_id}/validations`
+- `GET /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/evidence-groups/{group_id}/support`
+- `POST /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/occurrences/{occurrence_id}/repair-proposals` (JSON body: `run_id`, optional `limit`)
+- `POST /v3/workspaces/{workspace_id}/answers/{answer_id}/v4/repair-proposals/{proposal_id}/commit`
+
+Repair proposal generation and commit require the editor role. A configured and calibrated NLI model is required for the current repair path; uncalibrated or inconclusive validation must abstain, and lexical overlap is only candidate ranking—not semantic entailment.
+
+### V4 research status and limitations
+
+The current benchmark is a deterministic, template-generated development fixture. It is useful for regression testing controlled transformations, but it is **not** a natural-language generalization benchmark or independent research validation. The default evaluator includes exact-normalized, fuzzy-greedy, existing V2 lineage and hybrid exact-plus-V2 baselines. NLI and embedding adapters are optional and require explicit model configuration; the LLM-as-judge baseline requires both provider configuration and the explicit `--llm-judge` flag. A provider-backed answer-maintenance experiment harness is available at `scripts/run_v4_answer_maintenance_experiment.py`; it has regression tests but no real-provider run is recorded yet because provider credentials are not configured in CI. Metrics are reported by predefined split, while pooled metrics are explicitly diagnostic only. A source-disjoint natural-language test set with AI adjudication after method freeze, threshold calibration, ablations and external independent reproduction remain necessary for final research validation. The heuristic qualifier extractor does not resolve every implicit scope, entity, temporal or modality construction. Do not interpret development-fixture scores as proof of superiority or as final paper results.
+
+The authoritative research scope, formal model, transition taxonomy, related-work ledger, experimental requirements and success criteria are in [AXIOM V4 Research Specification](docs/AXIOM_V4_RESEARCH_SPECIFICATION.md). The research direction is fixed, but the contribution remains subject to fair evaluation and verification against the full overlapping prior art.
 
 ## Quick start
 
@@ -199,3 +271,50 @@ Read [docs/SECURITY.md](docs/SECURITY.md) before deployment. V1 is local-first a
 ## License
 
 No open-source license has been selected. Until one is added, standard copyright applies.
+
+
+## AXIOM V4 research documents
+
+- [Authoritative research specification](docs/AXIOM_V4_RESEARCH_SPECIFICATION.md)
+- [Dataset provenance and source-license review](docs/AXIOM_V4_DATA_PROVENANCE_AND_LICENSES.md)
+- [Implementation status and reproducibility](docs/AXIOM_V4_IMPLEMENTATION_STATUS.md)
+- [NLI calibration procedure](docs/NLI_CALIBRATION.md)
+- [Natural-language benchmark protocol](docs/AXIOM_V4_BENCHMARK_PROTOCOL.md)
+- [AI-assisted review agreement and limitations](research/v4_ai_annotation_agreement.json)
+- [Provisional AI adjudication](research/v4_ai_annotation_adjudication.json)
+
+The V4 development benchmark is synthetic and diagnostic; consult the implementation-status document before interpreting any metric.
+
+
+## AXIOM V4 — current engineering status
+
+The current V4 development branch implements `axiom-v4-qualifier-sensitive-heuristic-0.4`. The reconciliation layer tracks answer occurrences separately from proposition versions and persistent claim lineages; it supports qualifier-aware transitions, ambiguity abstention, split/merge edges, explicit withdrawal evidence, evidence-support groups and selective revalidation.
+
+### Current development evaluation
+
+| Dataset | Episodes | Micro-F1 | Macro-F1 | Exact transition-graph match |
+|---|---:|---:|---:|---:|
+| Controlled synthetic fixture | 85 | 1.0000 | 1.0000 | 1.0000 |
+| Researcher-authored pilot | 20 | 1.0000 | 1.0000 | 1.0000 |
+| NIST CSF source-derived cases | 4 | 1.0000 | 1.0000 | 1.0000 |
+| Kubernetes source-derived cases | 6 | 1.0000 | 1.0000 | 1.0000 |
+| Python release-history source-derived seed | 11 | 1.0000 | 1.0000 | 1.0000 |
+| Terraform Kubernetes provider source-derived seed | 8 | 1.0000 | 1.0000 | 1.0000 |
+| Combined natural-language development corpus | 49 | 1.0000 | 1.0000 | 1.0000 |
+
+All 49 natural-language episodes are development-only. The original 30 episodes are researcher-labelled; the 11 Python and eight Terraform episodes are AI-assisted provisional. Two same-model, retrospective, non-blind AI review passes cover all 49 episodes, with separate provisional synthesis records for the Python and Terraform additions. This is same-model consistency, not independent annotation or ground truth. CI checks the complete annotation-record bundle. The Python API-removal cases initially exposed a low-overlap matching weakness; the implementation was corrected and regression-tested, and the revised development evaluation matches all 11 provisional Python graphs. These figures are development diagnostics, not held-out generalization results.
+
+The separate five-episode synthetic answer-maintenance proxy reports 100% exact answer match, 100% unaffected-content preservation, 100% changed-claim repair accuracy and zero unsupported introductions. It processes 10 proxy claims compared with 20 for the full-regeneration baseline. The simple claim-level fuzzy selective baseline also reaches 100% on all correctness metrics and processes the same 10 claims, so AXIOM shows no advantage over that baseline on this proxy.
+
+### Engineering validation
+
+The latest completed full PR workflow passed with **260 tests passed and one upstream warning**. It validated the 49-episode annotation evidence bundle, all five natural-language datasets, the Terraform transition regression, and the V3/V4 evaluation and packaging checks.
+
+- [Push workflow #999](https://github.com/trilochan-prabakar/AXIOM/actions/runs/53285389371)
+- [PR workflow #1000](https://github.com/trilochan-prabakar/AXIOM/actions/runs/53285394922)
+
+### Research limitations
+
+The current scores establish regression consistency only on the available development corpora. The 600-episode collection target remains 49/600 (551 additional source-grounded episodes required). The source-disjoint sealed natural-language test set, real-provider answer-maintenance experiment run, independent model-family review and external independent reproduction remain outstanding. A provider-backed experiment harness is implemented and regression-tested but still requires a configured endpoint/model. Human annotation is not required; AI outputs must retain model/prompt provenance and must not be represented as human ground truth. Heuristic scores are not calibrated probabilities.
+
+PR [#3](https://github.com/trilochan-prabakar/AXIOM/pull/3) remains open and draft. V1–V3 are preserved; V4 has not been merged or released.
